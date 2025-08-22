@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MAF Test Tracker</title>
+  <!-- Tailwind via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    /* Minimal tweaks for time inputs look */
+    input[type="text"]::placeholder { color:#9ca3af; }
+    .mono { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+  <!-- Top Notes (inline README) -->
+  <div class="mx-auto max-w-5xl p-4">
+    <h1 class="text-2xl font-bold">MAF Test Tracker</h1>
+    <p class="text-sm text-slate-700 mt-1">
+      Warm up 15–20 min → run at/below your MAF HR cap on the <u>same course</u> → record each mile/km → cool down.
+      Set a max HR alarm; slow when it beeps. If your last test was ~30 days ago, consider doing another.
+    </p>
+    <details class="mt-2">
+      <summary class="cursor-pointer text-sm text-slate-600">How to use / Deploy</summary>
+      <div class="text-sm mt-2 space-y-2">
+        <p><b>Add athlete</b> (choose mi/km + MAF cap). Then <b>Add test</b>, use Presets to create splits, type times as <code class="mono">mm:ss</code>, optional Avg HR. Save.</p>
+        <p>All data is stored in your browser via <code>localStorage</code>. Use Export to back up a CSV; Import to restore.</p>
+        <p><b>Deploy</b>: Commit this file as <code>index.html</code> on GitHub → Settings → Pages → Deploy from Branch (root). Done.</p>
+      </div>
+    </details>
+  </div>
+
+  <div class="mx-auto max-w-5xl p-4 space-y-6">
+
+    <!-- Athlete Settings -->
+    <section class="bg-white rounded-2xl shadow p-4">
+      <h2 class="text-lg font-semibold">Athlete</h2>
+      <div class="mt-3 grid gap-3 sm:grid-cols-4">
+        <div>
+          <label class="block text-sm font-medium">Name</label>
+          <input id="athleteName" class="mt-1 w-full rounded border p-2" placeholder="Your name" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium">Units</label>
+          <select id="unitPref" class="mt-1 w-full rounded border p-2">
+            <option value="mi">Miles</option>
+            <option value="km">Kilometers</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium">MAF HR cap (bpm)</label>
+          <input id="mafCap" type="number" min="60" max="220" class="mt-1 w-full rounded border p-2" placeholder="e.g., 140"/>
+        </div>
+        <div class="self-end">
+          <button id="saveAthlete" class="w-full rounded-lg bg-slate-900 text-white py-2">Save athlete</button>
+        </div>
+      </div>
+      <p class="text-xs text-slate-500 mt-2">Helper: "180 − age ± adjustments" (choose one cap and stick to it for comparability).</p>
+    </section>
+
+    <!-- Add Test -->
+    <section class="bg-white rounded-2xl shadow p-4">
+      <h2 class="text-lg font-semibold">New MAF Test</h2>
+      <div class="mt-3 grid gap-3 sm:grid-cols-4">
+        <div>
+          <label class="block text-sm font-medium">Date & Time</label>
+          <input id="dtLocal" type="datetime-local" class="mt-1 w-full rounded border p-2" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium">Location</label>
+          <select id="location" class="mt-1 w-full rounded border p-2">
+            <option>track</option><option>loop</option><option>treadmill</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium">Surface</label>
+          <select id="surface" class="mt-1 w-full rounded border p-2">
+            <option>track</option><option>road</option><option>trail</option><option>treadmill</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium">MAF HR cap (bpm)</label>
+          <input id="testMafCap" type="number" min="60" max="220" class="mt-1 w-full rounded border p-2" />
+        </div>
+      </div>
+
+      <div class="mt-3 grid gap-3 sm:grid-cols-5">
+        <div>
+          <label class="block text-sm font-medium">Temp</label>
+          <div class="flex gap-2">
+            <input id="tempVal" class="mt-1 w-full rounded border p-2" placeholder="e.g., 70"/>
+            <select id="tempUnit" class="mt-1 rounded border p-2">
+              <option value="F">°F</option><option value="C">°C</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm font-medium">Humidity %</label>
+          <input id="humidity" type="number" class="mt-1 w-full rounded border p-2" placeholder="e.g., 60" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium">Wind (m/s, opt)</label>
+          <input id="wind" type="number" class="mt-1 w-full rounded border p-2" placeholder="e.g., 2.0" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium">Sleep (hh:mm)</label>
+          <input id="sleep" class="mt-1 w-full rounded border p-2" placeholder="e.g., 7:30" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium">RPE (1–10)</label>
+          <input id="rpe" type="number" min="1" max="10" class="mt-1 w-full rounded border p-2" placeholder="4" />
+        </div>
+      </div>
+
+      <div class="mt-3">
+        <label class="block text-sm font-medium">Notes</label>
+        <textarea id="notes" class="mt-1 w-full rounded border p-2" rows="2" placeholder="How did it feel?"></textarea>
+      </div>
+
+      <!-- Splits -->
+      <div class="mt-4">
+        <div class="flex items-center justify-between">
+          <h3 class="font-medium">Splits</h3>
+          <div class="flex gap-2">
+            <button id="presetBeginner" class="rounded border px-3 py-1">Preset: 1–2</button>
+            <button id="presetExperienced" class="rounded border px-3 py-1">Preset: 5/8</button>
+            <button id="addSplit" class="rounded border px-3 py-1">+ Row</button>
+            <button id="clearSplits" class="rounded border px-3 py-1">Clear</button>
+          </div>
+        </div>
+        <div class="mt-2 overflow-auto">
+          <table class="min-w-full text-sm">
+            <thead>
+              <tr class="text-left text-slate-600">
+                <th class="p-2">#</th>
+                <th class="p-2">Distance</th>
+                <th class="p-2">Time (mm:ss)</th>
+                <th class="p-2">Avg HR (opt)</th>
+                <th class="p-2"></th>
+              </tr>
+            </thead>
+            <tbody id="splitsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="mt-4 flex flex-wrap gap-2">
+        <div class="grow"></div>
+        <button id="saveTest" class="rounded-lg bg-emerald-600 text-white px-4 py-2">Save test</button>
+      </div>
+      <p class="text-xs text-slate-500 mt-2">Hint: Track laps carefully. 1 mile = 1609 m (4 track laps ≈ 1600 m).</p>
+    </section>
+
+    <!-- Tests List + Actions -->
+    <section class="bg-white rounded-2xl shadow p-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-semibold">Tests</h2>
+        <div class="flex gap-2">
+          <button id="exportCsv" class="rounded border px-3 py-1">Export CSV</button>
+          <label class="rounded border px-3 py-1 cursor-pointer">
+            Import CSV<input id="importCsv" type="file" accept=".csv" class="hidden" />
+          </label>
+          <button id="clearAll" class="rounded border px-3 py-1 text-red-600">Clear All</button>
+        </div>
+      </div>
+      <div class="mt-3 overflow-auto">
+        <table class="min-w-full text-sm">
+          <thead>
+            <tr class="text-left text-slate-600">
+              <th class="p-2">Date</th>
+              <th class="p-2">Course</th>
+              <th class="p-2 mono">Avg pace</th>
+              <th class="p-2 mono">Δ vs prev</th>
+              <th class="p-2">Avg HR</th>
+              <th class="p-2">Temp</th>
+              <th class="p-2">RPE</th>
+              <th class="p-2">Splits</th>
+              <th class="p-2"></th>
+            </tr>
+          </thead>
+          <tbody id="testsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Charts -->
+    <section class="bg-white rounded-2xl shadow p-4">
+      <h2 class="text-lg font-semibold">Trends</h2>
+      <div class="mt-3 grid gap-6 md:grid-cols-2">
+        <div>
+          <canvas id="paceChart" height="220"></canvas>
+          <div class="text-xs text-slate-500 mt-2">Primary: Avg pace vs date (point color by temperature bucket).</div>
+        </div>
+        <div>
+          <canvas id="splitChart" height="220"></canvas>
+          <div class="text-xs text-slate-500 mt-2">Within-test splits (select a test below to view decay).</div>
+          <select id="splitTestPicker" class="mt-2 rounded border p-2 w-full"></select>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Reminder -->
+  <section id="reminder" class="hidden mx-auto max-w-5xl p-4">
+    <div class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-900 text-sm">
+      It's been ~30 days—ready for your next MAF test?
+    </div>
+  </section>
+
+  <script>
+    /*************** Utilities ***************/
+    const METER_PER_MILE = 1609.34;
+    const METER_PER_KM = 1000;
+
+    const $ = sel => document.querySelector(sel);
+    const $$ = sel => Array.from(document.querySelectorAll(sel));
+
+    const uid = () => crypto.randomUUID();
+
+    function parseMmSs(str) {
+      if (!str) return null;
+      const parts = str.trim().split(":").map(s => s.trim());
+      if (parts.length < 2) return null;
+      const m = parseInt(parts[0],10); const s = parseInt(parts[1],10);
+      if (Number.isNaN(m) || Number.isNaN(s) || s<0 || s>=60) return null;
+      return m*60 + s;
+    }
+    function fmtSecToPace(sec) {
+      if (sec == null || !isFinite(sec)) return "—";
+      const m = Math.floor(sec/60);
+      const s = Math.round(sec%60);
+      return `${m}:${String(s).padStart(2,"0")}`;
+    }
+    function parseHhMm(str) {
+      if (!str) return null;
+      const [h,m] = str.split(":").map(n=>parseInt(n,10));
+      if (Number.isNaN(h) || Number.isNaN(m) || m<0 || m>=60) return null;
+      return h*60 + m;
+    }
+    function fToC(f){ return (f-32)*5/9; }
+    function cToF(c){ return (c*9/5)+32; }
+
+    function tempBucketF(tempF){
+      if (tempF == null) return "na";
+      if (tempF <= 55) return "cool";
+      if (tempF <= 70) return "mild";
+      return "hot";
+    }
+
+    /*************** Storage ***************/
+    const STORE_KEY = "maf_tracker_v1";
+    function loadStore(){
+      try { return JSON.parse(localStorage.getItem(STORE_KEY)) || { athlete:null, tests:[], splits:{} }; }
+      catch { return { athlete:null, tests:[], splits:{} }; }
+    }
+    function saveStore(state){ localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+
+    let state = loadStore();
+
+    /*************** Athlete ***************/
+    function renderAthlete(){
+      const a = state.athlete;
+      if (!a) return;
+      $("#athleteName").value = a.name || "";
+      $("#unitPref").value = a.unit_pref || "mi";
+      $("#mafCap").value = a.maf_hr_cap || "";
+      // default test MAF = athlete cap
+      $("#testMafCap").value = a.maf_hr_cap || "";
+    }
+
+    $("#saveAthlete").addEventListener("click", () => {
+      const name = $("#athleteName").value.trim();
+      const unit_pref = $("#unitPref").value;
+      const maf_hr_cap = parseInt($("#mafCap").value,10);
+      if (!name) return alert("Enter athlete name.");
+      if (!maf_hr_cap || maf_hr_cap<60 || maf_hr_cap>220) return alert("Enter a valid MAF HR cap (60–220).");
+      state.athlete = { id: state.athlete?.id || uid(), name, unit_pref, maf_hr_cap };
+      saveStore(state);
+      renderAthlete();
+      alert("Athlete saved.");
+    });
+
+    /*************** Splits UI ***************/
+    const splitsBody = $("#splitsBody");
+    function unitDistanceMeters(){
+      return (state.athlete?.unit_pref === "km") ? METER_PER_KM : METER_PER_MILE;
+    }
+    function addSplitRow(distanceMeters){
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td class="p-2 indexCell"></td>
+        <td class="p-2">
+          <input type="number" step="0.01" class="distInput w-28 rounded border p-1 mono" value="${(distanceMeters/unitDistanceMeters()).toFixed(2)}" />
+          <span class="text-xs text-slate-500">${state.athlete?.unit_pref || "mi"}</span>
+        </td>
+        <td class="p-2"><input type="text" class="timeInput w-28 rounded border p-1 mono" placeholder="mm:ss" /></td>
+        <td class="p-2"><input type="number" class="hrInput w-20 rounded border p-1" placeholder="opt" /></td>
+        <td class="p-2"><button class="delRow text-red-600">✕</button></td>
+      `;
+      splitsBody.appendChild(tr);
+      reindexSplitRows();
+      tr.querySelector(".delRow").addEventListener("click", ()=>{ tr.remove(); reindexSplitRows(); });
+    }
+    function reindexSplitRows(){
+      $$("#splitsBody tr").forEach((tr,i)=> tr.querySelector(".indexCell").textContent = String(i+1));
+    }
+    function clearSplitRows(){ splitsBody.innerHTML=""; }
+
+    $("#addSplit").addEventListener("click", () => {
+      addSplitRow(unitDistanceMeters());
+    });
+    $("#clearSplits").addEventListener("click", clearSplitRows);
+
+    function presetRows(kind){
+      clearSplitRows();
+      const u = unitDistanceMeters();
+      if (kind==="beginner"){
+        addSplitRow(u); // 1
+        addSplitRow(u); // 2
+      } else {
+        // experienced: 5 mi or 8 km
+        const n = (state.athlete?.unit_pref==="km") ? 8 : 5;
+        for (let i=0;i<n;i++) addSplitRow(u);
+      }
+    }
+    $("#presetBeginner").addEventListener("click", ()=>presetRows("beginner"));
+    $("#presetExperienced").addEventListener("click", ()=>presetRows("experienced"));
+
+    /*************** Save Test ***************/
+    $("#saveTest").addEventListener("click", () => {
+      if (!state.athlete) return alert("Save an athlete first.");
+      const datetime_local = $("#dtLocal").value;
+      if (!datetime_local) return alert("Select date & time.");
+
+      const maf_hr_cap = parseInt($("#testMafCap").value || state.athlete.maf_hr_cap,10);
+      if (!maf_hr_cap || maf_hr_cap<60 || maf_hr_cap>220) return alert("Enter valid MAF HR cap (60–220).");
+
+      const avg_hr = null; // will compute optional weighted later if split HRs given
+
+      const location = $("#location").value;
+      const surface = $("#surface").value;
+      const humidity = $("#humidity").value ? parseInt($("#humidity").value,10) : null;
+      const wind_ms = $("#wind").value ? parseFloat($("#wind").value) : null;
+      const sleep_minutes = $("#sleep").value ? parseHhMm($("#sleep").value) : null;
+      const rpe = $("#rpe").value ? parseInt($("#rpe").value,10) : null;
+      const notes = $("#notes").value || "";
+
+      // Temperature normalization: store as °C internally
+      let temp_c = null;
+      if ($("#tempVal").value){
+        const t = parseFloat($("#tempVal").value);
+        temp_c = ($("#tempUnit").value === "F") ? fToC(t) : t;
+      }
+
+      // Collect splits
+      const rows = $$("#splitsBody tr");
+      if (rows.length===0) return alert("Add at least one split row.");
+      const splits = [];
+      let totalDistanceM = 0;
+      let totalSeconds = 0;
+      let hrWeighted = 0, hrCount = 0;
+
+      for (let i=0;i<rows.length;i++){
+        const tr = rows[i];
+        const distUnit = parseFloat(tr.querySelector(".distInput").value);
+        const distM = distUnit * unitDistanceMeters();
+        const time = parseMmSs(tr.querySelector(".timeInput").value);
+        const hr = tr.querySelector(".hrInput").value ? parseInt(tr.querySelector(".hrInput").value,10) : null;
+
+        if (!isFinite(distM) || distM<=0) return alert(`Row ${i+1}: distance invalid.`);
+        if (time==null) return alert(`Row ${i+1}: time must be mm:ss.`);
+
+        if (hr!=null && (hr<60 || hr>220)) return alert(`Row ${i+1}: HR must be 60–220 bpm.`);
+
+        splits.push({ index:i+1, distance_m: distM, time_seconds: time, avg_hr: hr });
+        totalDistanceM += distM;
+        totalSeconds += time;
+        if (hr!=null){ hrWeighted += hr; hrCount += 1; }
+      }
+
+      // Optional avg_hr
+      const testAvgHr = hrCount>0 ? Math.round(hrWeighted/hrCount) : null;
+
+      // Guard: sum distances ≈ total (we trust totals derived from splits; separate total_seconds stored)
+      // Additional guard rail: friendly ±1% check would apply if user typed total distance manually (not needed here).
+
+      const testId = uid();
+      state.tests.push({
+        id: testId,
+        athlete_id: state.athlete.id,
+        datetime_local,
+        location, surface,
+        maf_hr_cap,
+        temp_c, humidity, wind_ms,
+        sleep_minutes, rpe, notes,
+        total_seconds: totalSeconds,
+        total_distance_m: totalDistanceM,
+        avg_hr: testAvgHr
+      });
+      state.splits[testId] = splits;
+      // sort by date
+      state.tests.sort((a,b)=> new Date(a.datetime_local) - new Date(b.datetime_local));
+      saveStore(state);
+      renderTests();
+      renderCharts();
+      refreshSplitPicker();
+      maybeShowReminder();
+      alert("Test saved.");
+    });
+
+    /*************** Tests Table ***************/
+    function fmtDate(dt){ try{ return new Date(dt).toLocaleString(); }catch{ return dt; } }
+    function metersPerUnit(){ return state.athlete?.unit_pref==="km" ? METER_PER_KM : METER_PER_MILE; }
+    function computeAvgPaceSec(test){
+      const unit = metersPerUnit();
+      return test.total_seconds / (test.total_distance_m / unit);
+    }
+    function findPrevious(test){
+      const idx = state.tests.findIndex(t=>t.id===test.id);
+      if (idx<=0) return null;
+      // previous test for same athlete
+      for (let i=idx-1; i>=0; i--){
+        if (state.tests[i].athlete_id === test.athlete_id) return state.tests[i];
+      }
+      return null;
+    }
+    function fmtTempF(test){
+      if (test.temp_c==null) return "—";
+      return Math.round(cToF(test.temp_c)) + "°F";
+    }
+    function renderTests(){
+      const tb = $("#testsBody");
+      tb.innerHTML = "";
+      for (const t of state.tests){
+        const paceSec = computeAvgPaceSec(t);
+        const prev = findPrevious(t);
+        const delta = prev ? (paceSec - computeAvgPaceSec(prev)) : null;
+        const splits = state.splits[t.id] || [];
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td class="p-2">${fmtDate(t.datetime_local)}</td>
+          <td class="p-2">${t.location} / ${t.surface}</td>
+          <td class="p-2 mono">${fmtSecToPace(paceSec)}</td>
+          <td class="p-2 mono">${delta==null ? "—" : (delta>0?"+":"") + fmtSecToPace(Math.abs(delta))}</td>
+          <td class="p-2">${t.avg_hr ?? "—"}</td>
+          <td class="p-2">${fmtTempF(t)}</td>
+          <td class="p-2">${t.rpe ?? "—"}</td>
+          <td class="p-2">${splits.length}</td>
+          <td class="p-2">
+            <button class="seeSplits underline text-slate-700" data-id="${t.id}">view</button>
+            <button class="delTest text-red-600 ml-2" data-id="${t.id}">delete</button>
+          </td>
+        `;
+        tb.appendChild(tr);
+      }
+      $$(".delTest").forEach(btn => btn.addEventListener("click", (e)=>{
+        const id = e.target.dataset.id;
+        state.tests = state.tests.filter(t=>t.id!==id);
+        delete state.splits[id];
+        saveStore(state);
+        renderTests(); renderCharts(); refreshSplitPicker(); maybeShowReminder();
+      }));
+      $$(".seeSplits").forEach(btn => btn.addEventListener("click", (e)=>{
+        $("#splitTestPicker").value = e.target.dataset.id;
+        renderSplitChart();
+        window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+      }));
+    }
+
+    /*************** Charts ***************/
+    let paceChart, splitChart;
+    function renderCharts(){
+      const ctx = $("#paceChart");
+      const labels = state.tests.map(t => new Date(t.datetime_local).toLocaleDateString());
+      const paces = state.tests.map(t => computeAvgPaceSec(t));
+      // temp‑bucket coloring
+      const colors = state.tests.map(t => {
+        const f = t.temp_c==null ? null : cToF(t.temp_c);
+        const b = tempBucketF(f);
+        if (b==="cool") return "#60a5fa";
+        if (b==="mild") return "#34d399";
+        if (b==="hot") return "#f87171";
+        return "#9ca3af";
+      });
+
+      if (paceChart) paceChart.destroy();
+      paceChart = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [{
+            label: "Avg pace (min/unit)",
+            data: paces.map(s => s/60),
+            borderWidth: 2,
+            pointRadius: 4,
+            pointBackgroundColor: colors,
+            borderColor: "#0f172a",
+            tension: 0.2
+          }]
+        },
+        options: {
+          responsive: true,
+          scales: {
+            y: {
+              title: { display: true, text: `Minutes per ${state.athlete?.unit_pref || "mi"}` },
+              ticks: { callback: v => fmtSecToPace(v*60) }
+            }
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: ctx => `Avg pace: ${fmtSecToPace(ctx.parsed.y*60)}`
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function refreshSplitPicker(){
+      const sel = $("#splitTestPicker");
+      const cur = sel.value;
+      sel.innerHTML = "";
+      for (const t of state.tests){
+        const opt = document.createElement("option");
+        opt.value = t.id;
+        opt.textContent = `${new Date(t.datetime_local).toLocaleString()} — ${t.location}/${t.surface}`;
+        sel.appendChild(opt);
+      }
+      if (cur) sel.value = cur;
+      renderSplitChart();
+    }
+    $("#splitTestPicker").addEventListener("change", renderSplitChart);
+
+    function renderSplitChart(){
+      const id = $("#splitTestPicker").value;
+      const s = state.splits[id] || [];
+      if (!s.length) {
+        if (splitChart) splitChart.destroy();
+        const ctx = $("#splitChart").getContext("2d");
+        splitChart = new Chart(ctx, { type:"bar", data:{ labels:[], datasets:[{data:[]}] } });
+        return;
+      }
+      const labels = s.map(r => `#${r.index}`);
+      const unit = metersPerUnit();
+      const paces = s.map(r => (r.time_seconds / (r.distance_m / unit))/60); // minutes per unit
+
+      if (splitChart) splitChart.destroy();
+      splitChart = new Chart($("#splitChart"), {
+        type: "bar",
+        data: { labels, datasets: [{ label:"Split pace (min/unit)", data: paces }] },
+        options: {
+          responsive: true,
+          scales: { y: { ticks: { callback: v => fmtSecToPace(v*60) } } },
+          plugins: { legend: { display: false } }
+        }
+      });
+    }
+
+    /*************** CSV Import/Export ***************/
+    function exportCsv(){
+      // Flatten tests + splits
+      const rows = [["test_id","datetime_local","location","surface","maf_hr_cap","temp_c","humidity","wind_ms","sleep_minutes","rpe","notes","total_seconds","total_distance_m","avg_hr","split_index","distance_m","time_seconds","split_avg_hr"]];
+      for (const t of state.tests){
+        const splits = state.splits[t.id] || [];
+        for (const sp of splits){
+          rows.push([t.id,t.datetime_local,t.location,t.surface,t.maf_hr_cap,t.temp_c??"",t.humidity??"",t.wind_ms??"",t.sleep_minutes??"",t.rpe??"",JSON.stringify(t.notes??""),t.total_seconds,t.total_distance_m,t.avg_hr??"",sp.index,sp.distance_m,sp.time_seconds,sp.avg_hr??""]);
+        }
+      }
+      const csv = rows.map(r => r.join(",")).join("\n");
+      const blob = new Blob([csv], {type:"text/csv"});
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "maf_tests.csv";
+      a.click();
+    }
+    $("#exportCsv").addEventListener("click", exportCsv);
+
+    $("#importCsv").addEventListener("change", async (e)=>{
+      const file = e.target.files[0]; if (!file) return;
+      const text = await file.text();
+      const lines = text.trim().split(/\r?\n/);
+      const hdr = lines.shift().split(",");
+      const idx = Object.fromEntries(hdr.map((h,i)=>[h,i]));
+      const testsById = {};
+      for (const line of lines){
+        const cells = line.split(",");
+        const tId = cells[idx["test_id"]];
+        if (!testsById[tId]){
+          const t = {
+            id: tId,
+            athlete_id: state.athlete?.id || uid(),
+            datetime_local: cells[idx["datetime_local"]],
+            location: cells[idx["location"]],
+            surface: cells[idx["surface"]],
+            maf_hr_cap: parseInt(cells[idx["maf_hr_cap"]]||state.athlete?.maf_hr_cap,10),
+            temp_c: cells[idx["temp_c"]] ? parseFloat(cells[idx["temp_c"]]) : null,
+            humidity: cells[idx["humidity"]] ? parseInt(cells[idx["humidity"]],10) : null,
+            wind_ms: cells[idx["wind_ms"]] ? parseFloat(cells[idx["wind_ms"]]) : null,
+            sleep_minutes: cells[idx["sleep_minutes"]] ? parseInt(cells[idx["sleep_minutes"]],10) : null,
+            rpe: cells[idx["rpe"]] ? parseInt(cells[idx["rpe"]],10) : null,
+            notes: JSON.parse(cells[idx["notes"]] || '""'),
+            total_seconds: parseInt(cells[idx["total_seconds"]],10),
+            total_distance_m: parseFloat(cells[idx["total_distance_m"]]),
+            avg_hr: cells[idx["avg_hr"]] ? parseInt(cells[idx["avg_hr"]],10) : null
+          };
+          testsById[tId] = { test: t, splits: [] };
+        }
+        testsById[tId].splits.push({
+          index: parseInt(cells[idx["split_index"]],10),
+          distance_m: parseFloat(cells[idx["distance_m"]]),
+          time_seconds: parseInt(cells[idx["time_seconds"]],10),
+          avg_hr: cells[idx["split_avg_hr"]] ? parseInt(cells[idx["split_avg_hr"]],10) : null
+        });
+      }
+      // Merge into state
+      for (const tId of Object.keys(testsById)){
+        const { test, splits } = testsById[tId];
+        // replace if same id, else add
+        const exists = state.tests.findIndex(x=>x.id===tId);
+        if (exists>=0){ state.tests[exists] = test; }
+        else { state.tests.push(test); }
+        state.splits[tId] = splits;
+      }
+      state.tests.sort((a,b)=> new Date(a.datetime_local) - new Date(b.datetime_local));
+      saveStore(state);
+      renderTests(); renderCharts(); refreshSplitPicker(); maybeShowReminder();
+      e.target.value = "";
+      alert("Import complete.");
+    });
+
+    /*************** Clear All ***************/
+    $("#clearAll").addEventListener("click", ()=>{
+      if (!confirm("This will delete all tests and splits in this browser. Continue?")) return;
+      state.tests = []; state.splits = {};
+      saveStore(state); renderTests(); renderCharts(); refreshSplitPicker(); maybeShowReminder();
+    });
+
+    /*************** Reminder ***************/
+    function maybeShowReminder(){
+      if (!state.tests.length){ $("#reminder").classList.add("hidden"); return; }
+      const last = state.tests[state.tests.length-1];
+      const days = (Date.now() - new Date(last.datetime_local).getTime())/(1000*60*60*24);
+      if (days >= 28) $("#reminder").classList.remove("hidden");
+      else $("#reminder").classList.add("hidden");
+    }
+
+    /*************** Init ***************/
+    (function init(){
+      // Set default datetime to now
+      const now = new Date();
+      now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+      $("#dtLocal").value = now.toISOString().slice(0, 16);
+      
+      renderAthlete();
+      renderTests();
+      renderCharts();
+      refreshSplitPicker();
+      maybeShowReminder();
+    })();
+  </script>
+</body>
+</html>
